@@ -1,0 +1,89 @@
+# Created by venv; see https://docs.python.org/3/library/venv.html
+# *
+# .env
+# venv/
+# __pycache__/
+# models/
+# input/
+# output/
+
+
+
+
+
+
+
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+secrets/
+credentials.json
+service-account*.json
+*.pem
+*.key
+
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Lecture inputs and generated outputs
+input/*
+!input/.gitkeep
+
+output/*
+!output/.gitkeep
+
+# AI models and local tools
+models/
+whisper.cpp/
+tools/whisper/
+
+# Audio and video recordings
+*.mp4
+*.mp3
+*.wav
+*.m4a
+*.webm
+*.mkv
+*.avi
+*.flac
+
+# Generated documents
+*.pptx
+*.pdf
+
+# Logs and temporary files
+*.log
+*.tmp
+logs/
+temp/
+tmp/
+
+# Python build files
+build/
+dist/
+*.egg-info/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
