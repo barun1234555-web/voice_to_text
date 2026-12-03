@@ -6,7 +6,18 @@ from modules.job_manager import (
 )
 
 from modules.audio_extractor import extract_audio
-from modules.transcriber import transcribe_audio
+
+from modules.audio_chunker import (
+
+    chunk_audio,
+
+    validate_audio_manifest
+)
+
+from modules.chunked_transcriber import (
+    transcribe_audio_chunks
+)
+
 from modules.translator import translate_transcript
 from modules.chunker import chunk_transcript
 
@@ -21,6 +32,8 @@ from modules.knowledge_consolidator import (
 from modules.notes_generator import generate_notes
 from modules.ppt_generator import generate_ppt
 from modules.pdf_generator import generate_pdf
+
+
 
 
 # -----------------------------------
@@ -106,6 +119,60 @@ def run_stage(
         )
 
         raise
+# new
+
+def validate_saved_audio_chunks(
+    job,
+    audio_path
+):
+
+    stage = "audio_chunking"
+
+    if not job.is_stage_completed(stage):
+
+        return
+
+    manifest_path = job.get_output_path(
+        "audio_chunks.json"
+    )
+
+    audio_directory = job.get_output_path(
+        "audio_chunks"
+    )
+
+    try:
+
+        manifest = load_json(
+            manifest_path
+        )
+
+        valid = validate_audio_manifest(
+
+            manifest,
+
+            audio_path,
+
+            audio_directory
+        )
+
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        OSError
+    ):
+
+        valid = False
+
+    if not valid:
+
+        print(
+            "[INVALIDATED] Audio chunk manifest "
+            "or audio files have changed."
+        )
+
+        job.invalidate_from(stage)
+
 
 
 # -----------------------------------
@@ -146,6 +213,11 @@ def run_pipeline(
 
     # Stage 1: Audio extraction
 
+
+# -----------------------------------
+# Stage 1: Audio extraction
+# -----------------------------------
+
     audio_path = run_stage(
 
         job,
@@ -155,14 +227,54 @@ def run_pipeline(
         "audio.wav",
 
         lambda path: extract_audio(
+
             str(input_file),
+
             str(path)
         ),
 
         json_output=False
     )
 
-    # Stage 2: Transcription
+
+    # -----------------------------------
+    # Validate existing audio chunks
+    # -----------------------------------
+
+    validate_saved_audio_chunks(
+
+        job,
+
+        audio_path
+    )
+
+
+    # -----------------------------------
+    # Stage 2: Audio chunking
+    # -----------------------------------
+
+    audio_manifest = run_stage(
+
+        job,
+
+        "audio_chunking",
+
+        "audio_chunks.json",
+
+        lambda: chunk_audio(
+
+            audio_path=audio_path,
+
+            output_directory=job.get_output_path(
+                "audio_chunks"
+            )
+        )
+    )
+
+
+    # -----------------------------------
+    # Stage 3: Chunked transcription
+    # -----------------------------------
 
     transcript = run_stage(
 
@@ -172,10 +284,16 @@ def run_pipeline(
 
         "transcript.json",
 
-        lambda: transcribe_audio(
-            audio_path
-        ).model_dump()
+        lambda: transcribe_audio_chunks(
+
+            audio_manifest=audio_manifest,
+
+            cache_directory=job.get_output_path(
+                "transcription_cache"
+            )
+        )
     )
+
 
     # Stage 3: Translation
 

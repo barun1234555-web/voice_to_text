@@ -10,17 +10,28 @@ from datetime import datetime, timezone
 
 JOBS_DIRECTORY = Path("output/jobs")
 
-PIPELINE_VERSION = 1
+PIPELINE_VERSION = 2
 
 STAGES = [
+
     "audio_extraction",
+
+    "audio_chunking",
+
     "transcription",
+
     "translation",
+
     "chunking",
+
     "knowledge_extraction",
+
     "knowledge_consolidation",
+
     "notes_generation",
+
     "ppt_generation",
+
     "pdf_generation"
 ]
 

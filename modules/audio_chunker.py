@@ -8,6 +8,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from modules.job_manager import calculate_file_hash
+
 
 load_dotenv()
 
@@ -388,12 +390,19 @@ def chunk_audio(
 
             "file_size_bytes": (
                 output_path.stat().st_size
+            ),
+
+            "file_sha256": calculate_file_hash(
+                output_path
             )
         })
 
     return {
 
         "source_audio": str(audio_path),
+        "source_audio_sha256": calculate_file_hash(
+            audio_path
+        ),
 
         "total_duration_seconds": duration,
 
@@ -405,3 +414,128 @@ def chunk_audio(
 
         "chunks": chunks
     }
+
+
+
+def validate_audio_manifest(
+    manifest,
+    audio_path,
+    output_directory,
+    chunk_seconds=DEFAULT_CHUNK_SECONDS,
+    overlap_seconds=DEFAULT_OVERLAP_SECONDS
+):
+
+    try:
+
+        audio_path = Path(audio_path).resolve()
+
+        output_directory = Path(
+            output_directory
+        ).resolve()
+
+        if Path(
+            manifest["source_audio"]
+        ).resolve() != audio_path:
+
+            return False
+
+        if manifest["source_audio_sha256"] != (
+            calculate_file_hash(audio_path)
+        ):
+
+            return False
+
+        if manifest["chunk_seconds"] != chunk_seconds:
+
+            return False
+
+        if manifest["overlap_seconds"] != overlap_seconds:
+
+            return False
+
+        duration = get_audio_duration(
+            audio_path
+        )
+
+        if manifest["total_duration_seconds"] != duration:
+
+            return False
+
+        expected_boundaries = calculate_chunk_boundaries(
+
+            duration,
+
+            chunk_seconds,
+
+            overlap_seconds
+        )
+
+        chunks = manifest["chunks"]
+
+        if not chunks:
+
+            return False
+
+        if len(chunks) != len(expected_boundaries):
+
+            return False
+
+        if manifest["total_chunks"] != len(chunks):
+
+            return False
+
+        for chunk, expected in zip(
+            chunks,
+            expected_boundaries
+        ):
+
+            for key in expected:
+
+                if chunk[key] != expected[key]:
+
+                    return False
+
+            expected_path = output_directory / (
+                f"chunk_{expected['chunk_id']:04d}.wav"
+            )
+
+            file_path = Path(
+                chunk["file_path"]
+            ).resolve()
+
+            if file_path != expected_path.resolve():
+
+                return False
+
+            if not file_path.is_file():
+
+                return False
+
+            if file_path.stat().st_size == 0:
+
+                return False
+
+            if file_path.stat().st_size != (
+                chunk["file_size_bytes"]
+            ):
+
+                return False
+
+            if calculate_file_hash(file_path) != (
+                chunk["file_sha256"]
+            ):
+
+                return False
+
+        return True
+
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        subprocess.CalledProcessError
+    ):
+
+        return False

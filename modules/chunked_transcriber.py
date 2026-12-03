@@ -17,7 +17,7 @@ from modules.job_manager import (
 )
 
 
-TRANSCRIPTION_CACHE_VERSION = 1
+TRANSCRIPTION_CACHE_VERSION = 2
 
 TIMESTAMP_TOLERANCE = 2.0
 
@@ -177,10 +177,34 @@ def validate_transcript(
 
         previous_start = start
 
+# new
+
+def calculate_transcript_hash(transcript):
+
+    serialized = json.dumps(
+
+        transcript,
+
+        sort_keys=True,
+
+        ensure_ascii=False,
+
+        separators=(",", ":"),
+
+        allow_nan=False
+    )
+
+    return hashlib.sha256(
+
+        serialized.encode("utf-8")
+
+    ).hexdigest()
+
 
 # -----------------------------------
 # Load previously completed chunk
 # -----------------------------------
+
 
 def load_cached_transcript(
     cache_path,
@@ -207,6 +231,17 @@ def load_cached_transcript(
 
         transcript = cached["transcript"]
 
+        if cached["transcript_sha256"] != (
+            calculate_transcript_hash(transcript)
+        ):
+
+            print(
+                f"[CACHE HASH MISMATCH] "
+                f"{cache_path.name}"
+            )
+
+            return None
+
         validate_transcript(
 
             transcript,
@@ -220,6 +255,7 @@ def load_cached_transcript(
         ValueError,
         TypeError,
         KeyError,
+        AttributeError,
         OSError
     ):
 
@@ -228,6 +264,7 @@ def load_cached_transcript(
         )
 
         return None
+
 
 
 # -----------------------------------
@@ -297,6 +334,12 @@ def transcribe_chunk(
             "chunk_id": chunk_id,
 
             "model": model_name,
+
+            "transcript_sha256": (
+                calculate_transcript_hash(
+                    transcript
+                )
+            ),
 
             "transcript": transcript
         },
