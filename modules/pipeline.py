@@ -27,7 +27,9 @@ from modules.chunked_translator import (
 from modules.chunker import chunk_transcript
 
 from modules.knowledge_extractor import (
-    extract_knowledge
+    extract_knowledge,
+    get_knowledge_configuration_fingerprint
+
 )
 
 from modules.knowledge_consolidator import (
@@ -391,6 +393,10 @@ def run_pipeline(
     # Stage 6: Knowledge extraction
     # -----------------------------------
 
+    knowledge_fingerprint = (
+        get_knowledge_configuration_fingerprint()
+    )
+
     knowledge = run_stage(
 
         job,
@@ -399,7 +405,18 @@ def run_pipeline(
 
         "extracted_knowledge.json",
 
-        lambda: extract_knowledge(chunks)
+        lambda: extract_knowledge(
+
+            chunks,
+
+            cache_directory=job.get_output_path(
+                "knowledge_cache"
+            )
+        ),
+
+        configuration_fingerprint=(
+            knowledge_fingerprint
+        )
     )
 
     # -----------------------------------

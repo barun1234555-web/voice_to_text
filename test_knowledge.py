@@ -23,7 +23,11 @@ def main():
         )
     )
 
-    knowledge = extract_knowledge(chunks)
+    knowledge = extract_knowledge(
+        chunks,
+        cache_directory="output/knowledge_test_cache"
+
+)
 
     output_file.write_text(
 
