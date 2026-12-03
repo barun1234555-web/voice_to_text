@@ -9,6 +9,11 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
+from modules.api_utils import (
+    get_gemini_client,
+    get_model_name,
+    generate_content_with_retry
+)
 
 load_dotenv()
 
@@ -307,7 +312,13 @@ def generate_topic_notes(
         ]
     }
 
-    response = client.models.generate_content(
+    response = generate_content_with_retry(
+
+        client=client,
+
+        operation_name=(
+            f"Notes generation - {topic['topic']}"
+        ),
 
         model=model_name,
 
@@ -414,12 +425,9 @@ def generate_notes(
             "No topics available for notes generation"
         )
 
-    client = genai.Client(
+    client = get_gemini_client()
 
-        api_key=os.environ["GEMINI_API_KEY"]
-    )
-
-    model_name = os.environ["GEMINI_MODEL"]
+    model_name = get_model_name()
 
     generated_topics = []
 

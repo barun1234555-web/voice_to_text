@@ -8,6 +8,11 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
+from modules.api_utils import (
+    get_gemini_client,
+    get_model_name,
+    generate_content_with_retry
+)
 
 load_dotenv()
 
@@ -304,11 +309,9 @@ def consolidate_knowledge(knowledge):
             "topics": []
         }
 
-    client = genai.Client(
-        api_key=os.environ["GEMINI_API_KEY"]
-    )
+    client = get_gemini_client()
 
-    model_name = os.environ["GEMINI_MODEL"]
+    model_name = get_model_name()
 
     # Send only the fields needed for grouping
 
@@ -328,11 +331,16 @@ def consolidate_knowledge(knowledge):
         f"Consolidating {len(concepts)} concepts..."
     )
 
-    response = client.models.generate_content(
+    response = generate_content_with_retry(
+
+        client=client,
+
+        operation_name="Knowledge consolidation",
 
         model=model_name,
 
         contents=[
+
             CONSOLIDATION_PROMPT,
 
             json.dumps(

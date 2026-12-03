@@ -7,6 +7,12 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
+from modules.api_utils import (
+    get_gemini_client,
+    get_model_name,
+    generate_content_with_retry,
+    call_with_retry
+)
 
 load_dotenv()
 
@@ -24,11 +30,9 @@ class Transcript(BaseModel):
 
 def transcribe_audio(audio_path):
 
-    client = genai.Client(
-        api_key=os.environ["GEMINI_API_KEY"]
-    )
+    client = get_gemini_client()
 
-    model_name = os.environ["GEMINI_MODEL"]
+    model_name = get_model_name()
 
     audio_path = Path(audio_path)
 
@@ -49,8 +53,13 @@ def transcribe_audio(audio_path):
 
             time.sleep(2)
 
-            uploaded_file = client.files.get(
-                name=uploaded_file.name
+            uploaded_file = call_with_retry(
+
+                operation=lambda: client.files.get(
+                    name=uploaded_file.name
+                ),
+
+                operation_name="Audio processing status"
             )
 
         if uploaded_file.state.name != "ACTIVE":
@@ -104,7 +113,9 @@ def transcribe_audio(audio_path):
 
         print("Generating transcript...")
 
-        response = client.models.generate_content(
+        response = generate_content_with_retry(
+            client=client,
+            operation_name="Audio transcription",
             model=model_name,
             contents=[uploaded_file, prompt],
             config=types.GenerateContentConfig(

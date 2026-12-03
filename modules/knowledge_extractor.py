@@ -160,11 +160,19 @@ def extract_chunk_knowledge(client, model_name, chunk):
         for segment in chunk["segments"]
     ]
 
-    response = client.models.generate_content(
+    response = generate_content_with_retry(
+
+        client=client,
+
+        operation_name=(
+            f"Knowledge extraction - "
+            f"Chunk {chunk['chunk_id']}"
+        ),
 
         model=model_name,
 
         contents=[
+
             KNOWLEDGE_PROMPT,
 
             json.dumps(
