@@ -47,7 +47,7 @@ def create_test_transcript():
     }
 
 
-def create_test_batches(transcript):
+def create_test_batches(transcript , **kwargs):
 
     return create_translation_batches(
 

@@ -16,7 +16,14 @@ from modules.api_utils import (
 )
 
 from modules.translation_chunker import (
-    create_translation_batches
+
+    create_translation_batches,
+
+    DEFAULT_MAX_WORDS,
+
+    DEFAULT_MAX_SEGMENTS,
+
+    DEFAULT_CONTEXT_SEGMENTS
 )
 
 from modules.job_manager import (
@@ -138,6 +145,64 @@ def calculate_json_hash(data):
         serialized.encode("utf-8")
 
     ).hexdigest()
+
+# new
+
+
+def get_translation_configuration_fingerprint(
+    transcript
+):
+
+    source_language = (
+
+        transcript["language"]
+
+        .strip()
+
+        .lower()
+    )
+
+    # English lectures do not require Gemini.
+
+    if source_language in {"english", "en"}:
+
+        return calculate_json_hash({
+
+            "strategy": "english_passthrough",
+
+            "version": TRANSLATION_CACHE_VERSION
+        })
+
+    configuration = {
+
+        "strategy": "chunked_translation",
+
+        "cache_version": (
+            TRANSLATION_CACHE_VERSION
+        ),
+
+        "model": get_model_name(),
+
+        "prompt": TRANSLATION_PROMPT,
+
+        "response_schema": (
+            TranslationResponse.model_json_schema()
+        ),
+
+        "temperature": 0,
+
+        "max_words": DEFAULT_MAX_WORDS,
+
+        "max_segments": DEFAULT_MAX_SEGMENTS,
+
+        "context_segments": (
+            DEFAULT_CONTEXT_SEGMENTS
+        )
+    }
+
+    return calculate_json_hash(
+        configuration
+    )
 
 
 # -----------------------------------
@@ -602,7 +667,14 @@ def translate_transcript_chunked(
 
     translation_manifest = (
         create_translation_batches(
-            transcript
+
+            transcript,
+
+            max_words=DEFAULT_MAX_WORDS,
+
+            max_segments=DEFAULT_MAX_SEGMENTS,
+
+            context_segments=DEFAULT_CONTEXT_SEGMENTS
         )
     )
 

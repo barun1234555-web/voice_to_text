@@ -183,7 +183,12 @@ class JobManager:
 
                     "output_sha256": None,
 
+                    "configuration_fingerprint": None,
+
+
                     "completed_at": None
+                    
+
 
                 }
 
@@ -257,19 +262,33 @@ class JobManager:
         return input_file
 
 
-    def is_stage_completed(self, stage):
 
-        stage_data = self.checkpoint[
-            "stages"
-        ][stage]
+    def is_stage_completed(
+        self,
+        stage,
+        configuration_fingerprint=None
+    ):
+
+        stage_data = self.checkpoint["stages"][stage]
 
         if stage_data["status"] != "completed":
 
             return False
 
+        if configuration_fingerprint is not None:
+
+            saved_fingerprint = stage_data.get(
+                "configuration_fingerprint"
+            )
+
+            if saved_fingerprint != configuration_fingerprint:
+
+                return False
+
         filename = stage_data["output_file"]
 
         if not filename:
+
             return False
 
         output_path = self.get_output_path(
@@ -289,21 +308,22 @@ class JobManager:
         ) == stage_data["output_sha256"]
 
 
+
     def invalidate_from(self, stage):
 
         start_index = STAGES.index(stage)
 
         for stage_name in STAGES[start_index:]:
 
-            self.checkpoint["stages"][
-                stage_name
-            ] = {
+            self.checkpoint["stages"][stage_name] = {
 
                 "status": "pending",
 
                 "output_file": None,
 
                 "output_sha256": None,
+
+                "configuration_fingerprint": None,
 
                 "completed_at": None
             }
@@ -326,10 +346,12 @@ class JobManager:
         self.save_checkpoint()
 
 
+
     def mark_stage_completed(
         self,
         stage,
-        filename
+        filename,
+        configuration_fingerprint=None
     ):
 
         output_path = self.get_output_path(
@@ -338,7 +360,9 @@ class JobManager:
 
         if not output_path.is_file():
 
-            raise FileNotFoundError(output_path)
+            raise FileNotFoundError(
+                output_path
+            )
 
         if output_path.stat().st_size == 0:
 
@@ -356,10 +380,15 @@ class JobManager:
                 output_path
             ),
 
+            "configuration_fingerprint": (
+                configuration_fingerprint
+            ),
+
             "completed_at": current_time()
         }
 
         self.save_checkpoint()
+
 
 
     def mark_stage_failed(self, stage, error):

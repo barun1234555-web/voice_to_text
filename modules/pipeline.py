@@ -18,7 +18,12 @@ from modules.chunked_transcriber import (
     transcribe_audio_chunks
 )
 
-from modules.translator import translate_transcript
+from modules.chunked_translator import (
+    translate_transcript_chunked,
+
+    get_translation_configuration_fingerprint
+
+)
 from modules.chunker import chunk_transcript
 
 from modules.knowledge_extractor import (
@@ -40,35 +45,48 @@ from modules.pdf_generator import generate_pdf
 # Reusable stage execution
 # -----------------------------------
 
+
 def run_stage(
     job,
     stage,
     filename,
     operation,
-    json_output=True
+    json_output=True,
+    configuration_fingerprint=None
 ):
 
     output_path = job.get_output_path(
         filename
     )
 
-    if job.is_stage_completed(stage):
+    if job.is_stage_completed(
 
-        print(f"[REUSED] {stage}")
+        stage,
+
+        configuration_fingerprint=(
+            configuration_fingerprint
+        )
+    ):
+
+        print(
+            f"[REUSED] {stage}"
+        )
 
         if json_output:
 
-            return load_json(output_path)
+            return load_json(
+                output_path
+            )
 
         return str(output_path)
-
-    # Previous outputs are no longer reliable
 
     job.invalidate_from(stage)
 
     job.mark_stage_running(stage)
 
-    print(f"\n[RUNNING] {stage}")
+    print(
+        f"\n[RUNNING] {stage}"
+    )
 
     try:
 
@@ -77,26 +95,41 @@ def run_stage(
             result = operation()
 
             save_json_atomic(
+
                 result,
+
                 output_path
             )
 
         else:
 
-            operation(output_path)
+            operation(
+                output_path
+            )
 
-            result = str(output_path)
+            result = str(
+                output_path
+            )
 
         job.mark_stage_completed(
+
             stage,
-            filename
+
+            filename,
+
+            configuration_fingerprint=(
+                configuration_fingerprint
+            )
         )
 
         progress = job.get_progress()
 
         print(
+
             f"[COMPLETED] {stage} | "
+
             f"Progress: "
+
             f"{progress['progress_percentage']}%"
         )
 
@@ -105,20 +138,26 @@ def run_stage(
     except Exception as error:
 
         job.mark_stage_failed(
+
             stage,
+
             error
         )
 
-        print(f"[FAILED] {stage}")
-
-        print(f"Error: {error}")
+        print(
+            f"[FAILED] {stage}"
+        )
 
         print(
-            f"Resume using job ID: "
-            f"{job.job_id}"
+            f"Error: {error}"
+        )
+
+        print(
+            f"Resume using job ID: {job.job_id}"
         )
 
         raise
+
 # new
 
 def validate_saved_audio_chunks(
@@ -294,8 +333,15 @@ def run_pipeline(
         )
     )
 
+    # -----------------------------------
+    # Stage 4: Chunked translation
+    # -----------------------------------
 
-    # Stage 3: Translation
+    translation_fingerprint = (
+        get_translation_configuration_fingerprint(
+            transcript
+        )
+    )
 
     english_transcript = run_stage(
 
@@ -305,12 +351,23 @@ def run_pipeline(
 
         "transcript_english.json",
 
-        lambda: translate_transcript(
-            transcript
+        lambda: translate_transcript_chunked(
+
+            transcript,
+
+            cache_directory=job.get_output_path(
+                "translation_cache"
+            )
+        ),
+
+        configuration_fingerprint=(
+            translation_fingerprint
         )
     )
 
-    # Stage 4: Chunking
+    # -----------------------------------
+    # Stage 5: Chunking
+    # -----------------------------------
 
     chunks = run_stage(
 
@@ -330,7 +387,9 @@ def run_pipeline(
         )
     )
 
-    # Stage 5: Knowledge extraction
+    # -----------------------------------
+    # Stage 6: Knowledge extraction
+    # -----------------------------------
 
     knowledge = run_stage(
 
@@ -343,7 +402,9 @@ def run_pipeline(
         lambda: extract_knowledge(chunks)
     )
 
-    # Stage 6: Knowledge consolidation
+    # -----------------------------------
+    # Stage 7: Knowledge consolidation
+    # -----------------------------------
 
     consolidated = run_stage(
 
@@ -358,7 +419,9 @@ def run_pipeline(
         )
     )
 
-    # Stage 7: Notes generation
+    # -----------------------------------
+    # Stage 8: Notes generation
+    # -----------------------------------
 
     structured_notes = run_stage(
 
@@ -373,7 +436,9 @@ def run_pipeline(
         )
     )
 
-    # Stage 8: PowerPoint generation
+    # -----------------------------------
+    # Stage 9: PowerPoint generation
+    # -----------------------------------
 
     ppt_path = run_stage(
 
@@ -391,7 +456,9 @@ def run_pipeline(
         json_output=False
     )
 
-    # Stage 9: PDF generation
+    # -----------------------------------
+    # Stage 10: PDF generation
+    # -----------------------------------
 
     pdf_path = run_stage(
 
