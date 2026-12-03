@@ -21,6 +21,8 @@ TRANSCRIPTION_CACHE_VERSION = 2
 
 TIMESTAMP_TOLERANCE = 2.0
 
+MAX_TRANSCRIPTION_ATTEMPTS = 2
+
 
 # -----------------------------------
 # Normalize text for duplicate checking
@@ -152,7 +154,10 @@ def validate_transcript(
         if start >= chunk_duration:
 
             raise ValueError(
-                "Segment starts outside audio chunk"
+                f"Segment starts outside audio chunk: "
+                f"start={start:.3f}s, "
+                f"end={end:.3f}s, "
+                f"chunk_duration={chunk_duration:.3f}s"
             )
 
         if end > (
@@ -160,7 +165,12 @@ def validate_transcript(
         ):
 
             raise ValueError(
-                "Segment exceeds audio chunk duration"
+                f"Segment exceeds audio chunk duration: "
+                f"start={start:.3f}s, "
+                f"end={end:.3f}s, "
+                f"chunk_duration={chunk_duration:.3f}s, "
+                f"excess={end - chunk_duration:.3f}s, "
+                f"tolerance={TIMESTAMP_TOLERANCE:.3f}s"
             )
 
         if not isinstance(text, str):
@@ -271,6 +281,7 @@ def load_cached_transcript(
 # Transcribe or reuse one audio chunk
 # -----------------------------------
 
+
 def transcribe_chunk(
     chunk,
     cache_directory,
@@ -278,6 +289,8 @@ def transcribe_chunk(
 ):
 
     chunk_id = chunk["chunk_id"]
+
+    chunk_duration = chunk["duration_seconds"]
 
     cache_path = cache_directory / (
 
@@ -297,7 +310,7 @@ def transcribe_chunk(
 
         fingerprint,
 
-        chunk["duration_seconds"]
+        chunk_duration
     )
 
     if cached is not None:
@@ -308,51 +321,110 @@ def transcribe_chunk(
 
         return cached
 
-    print(
-        f"[TRANSCRIBING] Audio chunk {chunk_id}"
-    )
+    validation_feedback = None
 
-    result = transcribe_audio(
-        chunk["file_path"]
-    )
+    # -----------------------------------
+    # Transcription with validation retries
+    # -----------------------------------
 
-    transcript = result.model_dump()
+    for attempt in range(
+        1,
+        MAX_TRANSCRIPTION_ATTEMPTS + 1
+    ):
 
-    validate_transcript(
+        print(
 
-        transcript,
+            f"[TRANSCRIBING] Audio chunk {chunk_id} | "
 
-        chunk["duration_seconds"]
-    )
+            f"Attempt {attempt}/"
+            f"{MAX_TRANSCRIPTION_ATTEMPTS}"
+        )
 
-    save_json_atomic(
+        result = transcribe_audio(
 
-        {
+            chunk["file_path"],
 
-            "fingerprint": fingerprint,
+            duration_seconds=chunk_duration,
 
-            "chunk_id": chunk_id,
+            validation_feedback=validation_feedback
+        )
 
-            "model": model_name,
+        transcript = result.model_dump()
 
-            "transcript_sha256": (
-                calculate_transcript_hash(
-                    transcript
-                )
-            ),
+        try:
 
-            "transcript": transcript
-        },
+            validate_transcript(
 
-        cache_path
-    )
+                transcript,
 
-    print(
-        f"[SAVED] {cache_path.name}"
-    )
+                chunk_duration
+            )
 
-    return transcript
+        except ValueError as error:
 
+            validation_feedback = str(error)
+
+            print(
+
+                f"[INVALID TRANSCRIPT] "
+
+                f"Audio chunk {chunk_id}: "
+
+                f"{validation_feedback}"
+            )
+
+            if attempt == MAX_TRANSCRIPTION_ATTEMPTS:
+
+                raise ValueError(
+
+                    f"Audio chunk {chunk_id} failed "
+
+                    f"transcript validation after "
+
+                    f"{MAX_TRANSCRIPTION_ATTEMPTS} attempts: "
+
+                    f"{validation_feedback}"
+
+                ) from error
+
+            print(
+                "[RETRY] Regenerating transcript "
+                "with validation feedback..."
+            )
+
+            continue
+
+        # -----------------------------------
+        # Save only successfully validated data
+        # -----------------------------------
+
+        save_json_atomic(
+
+            {
+
+                "fingerprint": fingerprint,
+
+                "chunk_id": chunk_id,
+
+                "model": model_name,
+
+                "transcript_sha256": (
+                    calculate_transcript_hash(
+                        transcript
+                    )
+                ),
+
+                "transcript": transcript
+            },
+
+            cache_path
+        )
+
+        print(
+            f"[SAVED] {cache_path.name}"
+        )
+
+        return transcript
 
 # -----------------------------------
 # Convert local timestamps to global
