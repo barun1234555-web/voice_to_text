@@ -19,7 +19,7 @@ export default function UploadScreen({
     connected
 }) {
 
-    const [source, setSource] = useState("Play");
+    const [source, setSource] = useState("youtube");
 
     const [url, setUrl] = useState("");
 
@@ -86,7 +86,7 @@ export default function UploadScreen({
 
         setError("");
 
-        if (source === "Play") {
+        if (source === "youtube") {
 
             if (!url.trim()) {
 
@@ -172,11 +172,11 @@ export default function UploadScreen({
                         type="button"
                         disabled={submitting}
                         onClick={() => {
-                            setSource("Play");
+                            setSource("youtube");
                             setError("");
                         }}
                         className={`flex items-center justify-center gap-2 py-3 rounded-lg ${
-                            source === "Play"
+                            source === "youtube"
                                 ? "bg-white shadow-sm text-blue-600"
                                 : "text-slate-500"
                         }`}
@@ -211,7 +211,7 @@ export default function UploadScreen({
                 </div>
 
 
-                {source === "Play" ? (
+                {source === "youtube" ? (
 
                     <div className="space-y-4">
 
@@ -374,7 +374,7 @@ export default function UploadScreen({
                                 className="animate-spin"
                             />
 
-                            {source === "Play"
+                            {source === "youtube"
                                 ? "Downloading Play audio..."
                                 : "Uploading lecture..."}
                         </>
