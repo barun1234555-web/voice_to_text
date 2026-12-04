@@ -87,3 +87,10 @@ dist/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/.env.local
+frontend/.env.*.local
