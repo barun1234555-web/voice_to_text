@@ -32,6 +32,19 @@ from modules.youtube_downloader import (
 )
 
 
+
+import os
+import secrets
+import base64
+import binascii
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
 # -----------------------------------
 # Application configuration
 # -----------------------------------
@@ -780,3 +793,69 @@ else:
 
             "api_docs": "/api/docs"
         }
+
+
+
+@app.middleware("http")
+async def protect_application(request: Request, call_next):
+
+    username = os.getenv("APP_USERNAME")
+    password = os.getenv("APP_PASSWORD")
+
+    # Allow Render to perform health checks
+    if request.url.path == "/api/health":
+        return await call_next(request)
+
+    # Allow local development without authentication
+    if not username and not password:
+
+        if os.getenv("APP_ENV") != "production":
+            return await call_next(request)
+
+    authorization = request.headers.get(
+        "Authorization", ""
+    )
+
+    if username and password and authorization.startswith("Basic "):
+
+        try:
+
+            encoded = authorization.split(" ", 1)[1]
+
+            decoded = base64.b64decode(
+                encoded,
+                validate=True
+            ).decode("utf-8")
+
+            supplied_username, supplied_password = (
+                decoded.split(":", 1)
+            )
+
+            username_valid = secrets.compare_digest(
+                supplied_username.encode("utf-8"),
+                username.encode("utf-8")
+            )
+
+            password_valid = secrets.compare_digest(
+                supplied_password.encode("utf-8"),
+                password.encode("utf-8")
+            )
+
+            if username_valid and password_valid:
+                return await call_next(request)
+
+        except (ValueError, UnicodeError, binascii.Error):
+            pass
+
+    return JSONResponse(
+
+        status_code=401,
+
+        content={
+            "detail": "Authentication required"
+        },
+
+        headers={
+            "WWW-Authenticate": 'Basic realm="LectureAI"'
+        }
+    )
