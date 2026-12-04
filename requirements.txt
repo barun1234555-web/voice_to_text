@@ -1,0 +1,22 @@
+
+# Backend
+fastapi
+uvicorn
+python-multipart
+
+# Gemini API
+google-genai
+httpx
+
+# Configuration and validation
+python-dotenv
+pydantic
+
+# YouTube downloading
+yt-dlp
+
+# PowerPoint generation
+python-pptx
+
+# PDF generation
+reportlab
