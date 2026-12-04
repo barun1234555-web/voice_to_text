@@ -1,0 +1,26 @@
+  services:
+
+  lectureai:
+
+    build: .
+
+    container_name: lectureai
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    env_file:
+      - .env
+
+    volumes:
+      - lectureai_input:/app/input
+      - lectureai_output:/app/output
+
+
+volumes:
+
+  lectureai_input:
+
+  lectureai_output:

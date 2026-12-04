@@ -36,7 +36,7 @@ from modules.youtube_downloader import (
 # Application configuration
 # -----------------------------------
 
-app = FastAPI(
+api = FastAPI(
     title="LectureAI API",
     version="1.0.0",
     description=(
@@ -196,7 +196,7 @@ def process_job(job_id):
 # Health endpoint
 # -----------------------------------
 
-@app.get("/health")
+@api.get("/health")
 
 def health():
 
@@ -214,7 +214,7 @@ def health():
 # Upload lecture
 # -----------------------------------
 
-@app.post("/jobs", status_code=202)
+@api.post("/jobs", status_code=202)
 
 def create_upload_job(
 
@@ -356,7 +356,7 @@ def create_upload_job(
 # YouTube lecture
 # -----------------------------------
 
-@app.post("/jobs/youtube", status_code=202)
+@api.post("/jobs/youtube", status_code=202)
 
 def create_youtube_job(
 
@@ -462,7 +462,7 @@ def create_youtube_job(
 # Job progress
 # -----------------------------------
 
-@app.get("/jobs/{job_id}")
+@api.get("/jobs/{job_id}")
 
 def job_status(job_id: str):
 
@@ -503,7 +503,7 @@ def job_status(job_id: str):
 # Resume an existing job
 # -----------------------------------
 
-@app.post(
+@api.post(
     "/jobs/{job_id}/resume",
     status_code=202
 )
@@ -634,7 +634,7 @@ def get_completed_output(
 # Structured notes
 # -----------------------------------
 
-@app.get("/jobs/{job_id}/notes")
+@api.get("/jobs/{job_id}/notes")
 
 def get_notes(job_id: str):
 
@@ -654,7 +654,7 @@ def get_notes(job_id: str):
 # English transcript
 # -----------------------------------
 
-@app.get("/jobs/{job_id}/transcript")
+@api.get("/jobs/{job_id}/transcript")
 
 def get_transcript(job_id: str):
 
@@ -674,7 +674,7 @@ def get_transcript(job_id: str):
 # Download PDF
 # -----------------------------------
 
-@app.get("/jobs/{job_id}/download/pdf")
+@api.get("/jobs/{job_id}/download/pdf")
 
 def download_pdf(job_id: str):
 
@@ -701,7 +701,7 @@ def download_pdf(job_id: str):
 # Download PowerPoint
 # -----------------------------------
 
-@app.get("/jobs/{job_id}/download/ppt")
+@api.get("/jobs/{job_id}/download/ppt")
 
 def download_ppt(job_id: str):
 
@@ -725,3 +725,58 @@ def download_ppt(job_id: str):
             "officedocument.presentationml.presentation"
         )
     )
+
+
+from fastapi.staticfiles import StaticFiles
+
+
+# -----------------------------------
+# Production application
+# -----------------------------------
+
+app = FastAPI(
+    title="LectureAI",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None
+)
+
+app.mount("/api", api)
+
+
+FRONTEND_DIRECTORY = (
+    Path(__file__).resolve().parent
+    / "frontend"
+    / "dist"
+)
+
+
+if FRONTEND_DIRECTORY.is_dir():
+
+    app.mount(
+
+        "/",
+
+        StaticFiles(
+
+            directory=str(FRONTEND_DIRECTORY),
+
+            html=True
+        ),
+
+        name="frontend"
+    )
+
+else:
+
+    @app.get("/")
+    def frontend_unavailable():
+
+        return {
+
+            "service": "LectureAI",
+
+            "message": "Frontend has not been built",
+
+            "api_docs": "/api/docs"
+        }
