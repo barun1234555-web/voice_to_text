@@ -23,6 +23,8 @@ RUN npm run build
 
 FROM python:3.12-slim-bookworm
 
+COPY --from=frontend-builder /usr/local/bin/node /usr/local/bin/node
+
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -39,7 +41,7 @@ RUN apt-get update && \
         fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
-
+RUN node --version
 # Install Python dependencies
 
 COPY requirements.txt ./

@@ -13,7 +13,7 @@ python-dotenv
 pydantic
 
 # YouTube downloading
-yt-dlp
+yt-dlp[default]
 
 # PowerPoint generation
 python-pptx

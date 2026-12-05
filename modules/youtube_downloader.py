@@ -118,6 +118,10 @@ def download_youtube_audio(
 
     options = {
 
+        "js_runtimes": {
+            "node": {}
+        },
+
         "format": "bestaudio/best",
 
         "outtmpl": str(
