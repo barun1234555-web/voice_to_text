@@ -113,6 +113,61 @@ class MockProvider(BaseAIProvider):
 
 class TestAIRouter(unittest.TestCase):
 
+    def test_local_quota_fallback(self):
+
+        import tempfile
+
+        from pathlib import Path
+
+        from modules.ai.rate_limiter import (
+            RateLimiter,
+            ProviderLimits
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+
+            limiter = RateLimiter(
+
+                Path(directory) / "usage.sqlite3",
+
+                {
+
+                    "gemini": ProviderLimits(5, 20),
+
+                    "openrouter": ProviderLimits(1, 1)
+                }
+            )
+
+            self.router.rate_limiter = limiter
+
+            first = self.router.generate(
+                self.request
+            )
+
+            second = self.router.generate(
+                self.request
+            )
+
+            self.assertEqual(
+                first.provider,
+                "openrouter"
+            )
+
+            self.assertEqual(
+                second.provider,
+                "gemini"
+            )
+
+            self.assertEqual(
+                self.openrouter.call_count,
+                1
+            )
+
+            self.assertEqual(
+                self.gemini.call_count,
+                1
+            )
+
     def setUp(self):
 
         self.gemini = MockProvider(

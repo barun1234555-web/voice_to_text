@@ -22,6 +22,11 @@ from modules.ai.base_provider import (
     InvalidResponseError
 )
 
+from modules.ai.rate_limiter import (
+    RateLimiter,
+    get_rate_limiter
+)
+
 
 load_dotenv()
 
@@ -109,9 +114,10 @@ class AIRouter:
         providers: list[BaseAIProvider],
         enable_fallback: bool = True,
         rate_limit_cooldown: float = 60.0,
-        unavailable_cooldown: float = 30.0
+        unavailable_cooldown: float = 30.0,
+        rate_limiter: RateLimiter | None = None
     ):
-
+        self.rate_limiter = rate_limiter
         self.providers = {
             provider.name: provider
             for provider in providers
@@ -422,6 +428,12 @@ class AIRouter:
 
             try:
 
+                if self.rate_limiter is not None:
+
+                    self.rate_limiter.reserve(
+                        provider_name
+                    )
+
                 response = provider.generate(
                     request
                 )
@@ -550,6 +562,11 @@ class AIRouter:
                     2
                 )
             }
+            if self.rate_limiter is not None:
+
+                status[name]["quota"] = (
+                    self.rate_limiter.get_usage(name)
+                )
 
         return status
 
@@ -570,7 +587,7 @@ def get_ai_router() -> AIRouter:
     )
 
     return AIRouter(
-
+        rate_limiter=get_rate_limiter(),
         providers=[
 
             GeminiProvider(),
