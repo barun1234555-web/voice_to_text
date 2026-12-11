@@ -478,7 +478,8 @@ def generate_content_with_retry(
     model,
     contents,
     config=None,
-    operation_name="Content generation"
+    operation_name="Content generation",
+    max_attempts=None
 ):
 
     return call_with_retry(
@@ -495,5 +496,7 @@ def generate_content_with_retry(
             )
         ),
 
-        operation_name=operation_name
+        operation_name=operation_name,
+
+        max_attempts=max_attempts
     )

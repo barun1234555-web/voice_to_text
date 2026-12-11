@@ -12,7 +12,9 @@ from modules.api_utils import (
     get_gemini_client,
     get_model_name,
     call_with_retry,
-    generate_content_with_retry
+    generate_content_with_retry,
+    get_error_code,
+    get_retry_after
 )
 
 from modules.ai.base_provider import (
@@ -259,28 +261,34 @@ class GeminiProvider(BaseAIProvider):
     # Convert Gemini errors
     # -----------------------------------
 
+
     def _convert_error(
         self,
         error
     ):
 
-        status_code = getattr(
-            error,
-            "code",
-            None
-        )
+        status_code = get_error_code(error)
 
         if status_code == 429:
 
             return RateLimitError(
+
                 message="Gemini rate limit reached",
-                provider=self.name
+
+                provider=self.name,
+
+                retry_after=get_retry_after(error)
             )
 
         if status_code in {401, 403}:
 
             return AuthenticationError(
-                message="Gemini authentication or permission failed",
+
+                message=(
+                    "Gemini authentication "
+                    "or permission failed"
+                ),
+
                 provider=self.name
             )
 
@@ -289,22 +297,38 @@ class GeminiProvider(BaseAIProvider):
         }:
 
             return ProviderUnavailableError(
-                message=f"Gemini unavailable: HTTP {status_code}",
+
+                message=(
+                    f"Gemini unavailable: "
+                    f"HTTP {status_code}"
+                ),
+
                 provider=self.name
             )
 
         if isinstance(
             error,
-            httpx.TransportError
+            (
+                httpx.TransportError,
+                TimeoutError,
+                ConnectionError
+            )
         ):
 
             return ProviderUnavailableError(
+
                 message="Gemini network request failed",
+
                 provider=self.name
             )
 
         return AIProviderError(
-            message=f"Gemini request failed: HTTP {status_code}",
+
+            message=(
+                f"Gemini request failed: "
+                f"HTTP {status_code}"
+            ),
+
             provider=self.name
         )
 
@@ -372,7 +396,9 @@ class GeminiProvider(BaseAIProvider):
 
                 operation_name=(
                     f"Gemini {request.task.value}"
-                )
+                ),
+
+                max_attempts=1
             )
 
             response_text = response.text or ""
@@ -431,7 +457,10 @@ class GeminiProvider(BaseAIProvider):
 
         except (
             errors.APIError,
-            httpx.TransportError
+            httpx.HTTPStatusError,
+            httpx.TransportError,
+            TimeoutError,
+            ConnectionError
         ) as error:
 
             raise self._convert_error(
