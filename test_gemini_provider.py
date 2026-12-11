@@ -1,6 +1,8 @@
 
 import os
 import unittest
+import httpx
+
 
 from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
@@ -223,14 +225,33 @@ class TestGeminiProvider(unittest.TestCase):
 
     def test_rate_limit_conversion(self):
 
-        error = SimpleNamespace(
-            code=429
+        request = httpx.Request(
+            "POST",
+            "https://example.com"
         )
 
-        converted = (
-            self.provider._convert_error(
-                error
-            )
+        response = httpx.Response(
+
+            status_code=429,
+
+            headers={
+                "Retry-After": "30"
+            },
+
+            request=request
+        )
+
+        error = httpx.HTTPStatusError(
+
+            message="Rate limit exceeded",
+
+            request=request,
+
+            response=response
+        )
+
+        converted = self.provider._convert_error(
+            error
         )
 
         self.assertIsInstance(
@@ -238,21 +259,49 @@ class TestGeminiProvider(unittest.TestCase):
             RateLimitError
         )
 
-    def test_unavailable_conversion(self):
-
-        error = SimpleNamespace(
-            code=503
+        self.assertEqual(
+            converted.retry_after,
+            30.0
         )
 
-        converted = (
-            self.provider._convert_error(
-                error
-            )
+        self.assertTrue(
+            converted.retryable
+        )
+
+    def test_unavailable_conversion(self):
+
+        request = httpx.Request(
+            "POST",
+            "https://example.com"
+        )
+
+        response = httpx.Response(
+
+            status_code=503,
+
+            request=request
+        )
+
+        error = httpx.HTTPStatusError(
+
+            message="Service unavailable",
+
+            request=request,
+
+            response=response
+        )
+
+        converted = self.provider._convert_error(
+            error
         )
 
         self.assertIsInstance(
             converted,
             ProviderUnavailableError
+        )
+
+        self.assertTrue(
+            converted.retryable
         )
 
     def test_missing_usage(self):

@@ -94,3 +94,8 @@ node_modules/
 frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
+
+# Temporary source code exports
+gemini_debug.txt
+integration_source.txt
+translation_integration.txt

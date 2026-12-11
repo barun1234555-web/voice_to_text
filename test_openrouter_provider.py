@@ -147,18 +147,83 @@ class TestOpenRouterProvider(unittest.TestCase):
             "openrouter/free"
         )
 
+        # Verify the requested model
         self.assertEqual(
             payload["model"],
             "openrouter/free"
         )
 
-        self.assertEqual(
-            payload["response_format"]["type"],
-            "json_object"
+        # Native JSON mode must not be forced
+        self.assertNotIn(
+            "response_format",
+            payload
         )
 
+        # Avoid strict provider parameter filtering
+        self.assertNotIn(
+            "provider",
+            payload
+        )
+
+        # Verify streaming is disabled
         self.assertFalse(
             payload["stream"]
+        )
+
+        # Verify temperature
+        self.assertEqual(
+            payload["temperature"],
+            self.request.temperature
+        )
+
+        # Verify message structure
+        self.assertEqual(
+            len(payload["messages"]),
+            2
+        )
+
+        self.assertEqual(
+            payload["messages"][0]["role"],
+            "system"
+        )
+
+        self.assertEqual(
+            payload["messages"][1]["role"],
+            "user"
+        )
+
+        # Extract the system prompt
+        system_prompt = (
+            payload["messages"][0]["content"]
+        )
+
+        # Verify original task instructions
+        self.assertIn(
+            self.request.prompt,
+            system_prompt
+        )
+
+        # Verify JSON generation instructions
+        self.assertIn(
+            "Return only a valid JSON object",
+            system_prompt
+        )
+
+        self.assertIn(
+            "Do not include Markdown code fences",
+            system_prompt
+        )
+
+        # Verify that the response schema is included
+        self.assertIn(
+            '"answer"',
+            system_prompt
+        )
+
+        # Verify original input text
+        self.assertEqual(
+            payload["messages"][1]["content"],
+            self.request.text
         )
 
     @patch(MODULE + ".httpx.post")

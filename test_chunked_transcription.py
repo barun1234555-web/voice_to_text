@@ -482,7 +482,9 @@ class TestChunkedTranscription(
 
             mock_transcribe.assert_called_once_with(
 
-                str(modified_audio)
+                str(modified_audio),
+                    duration_seconds=10,
+                    validation_feedback=None
             )
 
 
