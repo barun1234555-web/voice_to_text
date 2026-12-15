@@ -1,4 +1,5 @@
-
+import os
+from dotenv import load_dotenv
 import re
 
 from pathlib import Path
@@ -8,7 +9,19 @@ import yt_dlp
 
 
 # V1 lecture duration limit
-MAX_DURATION_SECONDS = 3 * 60 * 60
+load_dotenv()
+
+MAX_DURATION_SECONDS = int(
+    os.getenv(
+        "MAX_VIDEO_DURATION_SECONDS",
+        "10800"
+    )
+)
+
+if MAX_DURATION_SECONDS <= 0:
+    raise ValueError(
+        "Maximum video duration must be positive"
+    )
 
 
 # -----------------------------------
@@ -91,7 +104,10 @@ def check_video(info, *, incomplete=False):
 
     if duration > MAX_DURATION_SECONDS:
 
-        return "Video exceeds the 3-hour limit"
+        return (
+            f"Video exceeds the "
+            f"{MAX_DURATION_SECONDS / 3600:g}-hour limit"
+        )
 
     return None
 

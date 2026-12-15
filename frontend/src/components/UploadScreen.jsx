@@ -253,7 +253,7 @@ export default function UploadScreen({
 
                         <p className="text-xs text-slate-400">
 
-                            Supported Play videos up to 3 hours.
+                            Maximum video duration depends on server configuration.
                             Live streams are not supported.
 
                         </p>
