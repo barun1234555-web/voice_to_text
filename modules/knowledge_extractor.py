@@ -29,6 +29,14 @@ from modules.api_utils import (
     generate_content_with_retry
 )
 
+from modules.ai.base_provider import AITask
+
+from modules.ai.ai_service import (
+    generate_structured_response,
+    get_ai_configuration_fingerprint
+
+)
+
 KNOWLEDGE_CACHE_VERSION = 1
 
 
@@ -184,16 +192,15 @@ def get_knowledge_configuration(model_name):
         "temperature": 0
     }
 
-
 def get_knowledge_configuration_fingerprint():
 
     return calculate_json_hash(
-
         get_knowledge_configuration(
-            get_model_name()
+            get_ai_configuration_fingerprint(
+                AITask.KNOWLEDGE_EXTRACTION
+            )
         )
     )
-
 
 def create_knowledge_chunk_fingerprint(
     chunk,
@@ -418,39 +425,20 @@ def extract_chunk_knowledge(client, model_name, chunk):
         for segment in chunk["segments"]
     ]
 
-    response = generate_content_with_retry(
+    knowledge = generate_structured_response(
 
-        client=client,
+        task=AITask.KNOWLEDGE_EXTRACTION,
 
-        operation_name=(
-            f"Knowledge extraction - "
-            f"Chunk {chunk['chunk_id']}"
+        prompt=KNOWLEDGE_PROMPT,
+
+        text=json.dumps(
+            segments,
+            ensure_ascii=False
         ),
 
-        model=model_name,
+        response_schema=KnowledgeResponse,
 
-        contents=[
-
-            KNOWLEDGE_PROMPT,
-
-            json.dumps(
-                segments,
-                ensure_ascii=False
-            )
-        ],
-
-        config=types.GenerateContentConfig(
-
-            response_mime_type="application/json",
-
-            response_schema=KnowledgeResponse,
-
-            temperature=0
-        )
-    )
-
-    knowledge = KnowledgeResponse.model_validate_json(
-        response.text
+        temperature=0.0
     )
 
     # Create a mapping of original segments
@@ -565,11 +553,9 @@ def extract_or_reuse_chunk(
         f"{chunk_id}"
     )
 
-    client = get_gemini_client()
-
     knowledge = extract_chunk_knowledge(
 
-        client,
+        None,
 
         model_name,
 
@@ -651,8 +637,9 @@ def extract_knowledge(
             exist_ok=True
         )
 
-    model_name = get_model_name()
-
+    model_name = get_ai_configuration_fingerprint(
+        AITask.KNOWLEDGE_EXTRACTION
+    )
     results = []
 
     total_chunks = len(chunks)
@@ -685,11 +672,9 @@ def extract_knowledge(
 
         else:
 
-            client = get_gemini_client()
-
             knowledge = extract_chunk_knowledge(
 
-                client,
+                None,
 
                 model_name,
 

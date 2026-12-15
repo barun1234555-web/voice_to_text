@@ -99,3 +99,6 @@ frontend/.env.*.local
 gemini_debug.txt
 integration_source.txt
 translation_integration.txt
+
+knowledge_debug.txt
+translation_debug.txt

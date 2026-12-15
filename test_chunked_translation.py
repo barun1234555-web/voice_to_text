@@ -5,21 +5,19 @@ import tempfile
 
 from pathlib import Path
 
-from unittest.mock import patch, Mock
+from unittest.mock import patch
+
+from modules.ai.base_provider import AITask
 
 from modules.chunked_translator import (
-
     translate_transcript_chunked,
-
     translate_batch,
-
     validate_translation,
-
     create_batch_fingerprint,
-
-    merge_translated_segments
+    merge_translated_segments,
+    TranslationResponse,
+    TRANSLATION_PROMPT
 )
-
 from modules.translation_chunker import (
     create_translation_batches
 )
@@ -101,28 +99,32 @@ class TestChunkedTranslation(unittest.TestCase):
 
         self.transcript = create_test_transcript()
 
-        model_patch = patch(
+        configuration_patch = patch(
 
-            "modules.chunked_translator.get_model_name",
+            "modules.chunked_translator.get_ai_configuration_fingerprint",
 
-            return_value="test-model"
+            return_value="test-configuration"
         )
 
-        model_patch.start()
+        self.mock_configuration = configuration_patch.start()
 
         self.addCleanup(
-            model_patch.stop
+            configuration_patch.stop
         )
 
-        client_patch = patch(
+        generation_patch = patch(
 
-            "modules.chunked_translator.get_gemini_client"
+            "modules.chunked_translator.generate_structured_response",
+
+            side_effect=AssertionError(
+                "Unexpected AI generation call"
+            )
         )
 
-        self.mock_client = client_patch.start()
+        self.mock_generate = generation_patch.start()
 
         self.addCleanup(
-            client_patch.stop
+            generation_patch.stop
         )
 
         batch_patch = patch(
@@ -146,7 +148,6 @@ class TestChunkedTranslation(unittest.TestCase):
     @patch(
         "modules.chunked_translator.translate_batch"
     )
-
     def test_english_skip(
         self,
         mock_translate
@@ -170,7 +171,9 @@ class TestChunkedTranslation(unittest.TestCase):
 
         mock_translate.assert_not_called()
 
-        self.mock_client.assert_not_called()
+        self.mock_generate.assert_not_called()
+
+        self.mock_configuration.assert_not_called()
 
 
     # -----------------------------------
@@ -301,24 +304,15 @@ class TestChunkedTranslation(unittest.TestCase):
     # Validate actual API response parsing
     # -----------------------------------
 
-    @patch(
-        "modules.chunked_translator.generate_content_with_retry"
-    )
-
-    def test_translate_batch(
-        self,
-        mock_generate
-    ):
+    def test_translate_batch(self):
 
         batch = create_test_batches(
             self.transcript
         )["batches"][0]
 
-        response = Mock()
+        response = TranslationResponse(
 
-        response.text = json.dumps({
-
-            "segments": [
+            segments=[
 
                 {
                     "segment_id": 0,
@@ -330,25 +324,79 @@ class TestChunkedTranslation(unittest.TestCase):
                     "text": "Second translation"
                 }
             ]
-        })
+        )
 
-        mock_generate.return_value = response
+        self.mock_generate.side_effect = None
+
+        self.mock_generate.return_value = response
 
         result = translate_batch(
 
-            Mock(),
+            None,
 
-            "test-model",
+            "test-configuration",
 
             batch
         )
 
         self.assertEqual(
-            len(result),
-            2
+
+            result,
+
+            [
+                {
+                    "segment_id": 0,
+                    "text": "First translation"
+                },
+                {
+                    "segment_id": 1,
+                    "text": "Second translation"
+                }
+            ]
         )
 
-        mock_generate.assert_called_once()
+        self.mock_generate.assert_called_once()
+
+        request = self.mock_generate.call_args.kwargs
+
+        self.assertEqual(
+            request["task"],
+            AITask.TRANSLATION
+        )
+
+        self.assertEqual(
+            request["prompt"],
+            TRANSLATION_PROMPT
+        )
+
+        self.assertEqual(
+            request["response_schema"],
+            TranslationResponse
+        )
+
+        self.assertEqual(
+            request["temperature"],
+            0.0
+        )
+
+        input_data = json.loads(
+            request["text"]
+        )
+
+        self.assertEqual(
+            input_data["target_segments"],
+            batch["target_segments"]
+        )
+
+        self.assertEqual(
+            input_data["previous_context"],
+            batch["previous_context"]
+        )
+
+        self.assertEqual(
+            input_data["next_context"],
+            batch["next_context"]
+        )
 
 
     # -----------------------------------
@@ -498,7 +546,6 @@ class TestChunkedTranslation(unittest.TestCase):
         "modules.chunked_translator.translate_batch",
         side_effect=mock_translation
     )
-
     def test_complete_cache_reuse(
         self,
         mock_translate
@@ -515,7 +562,7 @@ class TestChunkedTranslation(unittest.TestCase):
 
         mock_translate.reset_mock()
 
-        self.mock_client.reset_mock()
+        self.mock_generate.reset_mock()
 
         translate_transcript_chunked(
 
@@ -528,7 +575,7 @@ class TestChunkedTranslation(unittest.TestCase):
 
         mock_translate.assert_not_called()
 
-        self.mock_client.assert_not_called()
+        self.mock_generate.assert_not_called()
 
 
     # -----------------------------------

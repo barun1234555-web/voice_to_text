@@ -8,6 +8,13 @@ from modules.pipeline import run_pipeline
 from modules.job_manager import JobManager
 from modules.youtube_downloader import download_youtube_audio
 
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s | %(message)s"
+)
+
 
 def main():
 

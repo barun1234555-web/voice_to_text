@@ -9,10 +9,11 @@ from google.genai import types
 
 from pydantic import BaseModel
 
-from modules.api_utils import (
-    get_gemini_client,
-    get_model_name,
-    generate_content_with_retry
+
+from modules.ai.base_provider import AITask
+
+from modules.ai.ai_service import (
+    generate_structured_response
 )
 
 from modules.translation_chunker import (
@@ -28,6 +29,10 @@ from modules.translation_chunker import (
 
 from modules.job_manager import (
     save_json_atomic
+)
+
+from modules.ai.ai_service import (
+    get_ai_configuration_fingerprint
 )
 
 
@@ -181,8 +186,9 @@ def get_translation_configuration_fingerprint(
             TRANSLATION_CACHE_VERSION
         ),
 
-        "model": get_model_name(),
-
+        "model": get_ai_configuration_fingerprint(
+            AITask.TRANSLATION
+        ),
         "prompt": TRANSLATION_PROMPT,
 
         "response_schema": (
@@ -416,45 +422,20 @@ def translate_batch(
         batch
     )
 
-    response = generate_content_with_retry(
+    translation = generate_structured_response(
 
-        client=client,
+        task=AITask.TRANSLATION,
 
-        model=model_name,
+        prompt=TRANSLATION_PROMPT,
 
-        contents=[
-
-            TRANSLATION_PROMPT,
-
-            json.dumps(
-
-                input_data,
-
-                ensure_ascii=False
-            )
-        ],
-
-        config=types.GenerateContentConfig(
-
-            response_mime_type="application/json",
-
-            response_schema=TranslationResponse,
-
-            temperature=0
+        text=json.dumps(
+            input_data,
+            ensure_ascii=False
         ),
 
-        operation_name=(
+        response_schema=TranslationResponse,
 
-            f"Translation - Batch "
-
-            f"{batch['batch_id']}"
-        )
-    )
-
-    translation = (
-        TranslationResponse.model_validate_json(
-            response.text
-        )
+        temperature=0.0
     )
 
     translated_segments = [
@@ -520,7 +501,7 @@ def translate_or_reuse_batch(
         f"[TRANSLATING] Batch {batch_id}"
     )
 
-    client = get_gemini_client()
+    client = None
 
     translated_segments = translate_batch(
 
@@ -699,8 +680,9 @@ def translate_transcript_chunked(
         exist_ok=True
     )
 
-    model_name = get_model_name()
-
+    model_name = get_ai_configuration_fingerprint(
+        AITask.TRANSLATION
+    )
     all_translated_segments = []
 
     reused_batches = 0

@@ -1,16 +1,11 @@
 
-import os
 import json
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 from pydantic import BaseModel
-from modules.api_utils import (
-    get_gemini_client,
-    get_model_name,
-    generate_content_with_retry
-)
+from modules.ai.base_provider import AITask
+from modules.ai.ai_service import generate_structured_response
+
 
 load_dotenv()
 
@@ -38,9 +33,9 @@ def translate_transcript(transcript):
     # )
 
     # model_name = os.environ["GEMINI_MODEL"]
-    client = get_gemini_client()
+    # client = get_gemini_client()
 
-    model_name = get_model_name()
+    # model_name = get_model_name()
 
     # Assign a unique ID to every segment
     segments = [
@@ -94,26 +89,15 @@ Return the result using the provided JSON schema.
     print("Translating transcript into English...")
 
     # response = client.models.generate_content(
-    response = generate_content_with_retry(
-        client=client,
-        operation_name="Transcript translation",
-        model=model_name,
-        contents=[
-            prompt,
-            json.dumps(
-                segments,
-                ensure_ascii=False
-            )
-        ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=TranslationResponse,
-            temperature=0
-        )
-    )
-
-    translated = TranslationResponse.model_validate_json(
-        response.text
+    translated = generate_structured_response(
+        task=AITask.TRANSLATION,
+        prompt=prompt,
+        text=json.dumps(
+            segments,
+            ensure_ascii=False
+        ),
+        response_schema=TranslationResponse,
+        temperature=0.0
     )
 
     # Validate segment IDs and order

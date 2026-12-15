@@ -41,7 +41,11 @@ from modules.ppt_generator import generate_ppt
 from modules.pdf_generator import generate_pdf
 
 
+from modules.ai.base_provider import AITask
 
+from modules.ai.ai_service import (
+    get_ai_configuration_fingerprint
+)
 
 # -----------------------------------
 # Reusable stage execution
@@ -424,7 +428,6 @@ def run_pipeline(
     # -----------------------------------
 
     consolidated = run_stage(
-
         job,
 
         "knowledge_consolidation",
@@ -433,6 +436,12 @@ def run_pipeline(
 
         lambda: consolidate_knowledge(
             knowledge
+        ),
+
+        configuration_fingerprint=(
+            get_ai_configuration_fingerprint(
+                AITask.KNOWLEDGE_CONSOLIDATION
+            )
         )
     )
 
@@ -441,7 +450,6 @@ def run_pipeline(
     # -----------------------------------
 
     structured_notes = run_stage(
-
         job,
 
         "notes_generation",
@@ -450,9 +458,14 @@ def run_pipeline(
 
         lambda: generate_notes(
             consolidated
+        ),
+
+        configuration_fingerprint=(
+            get_ai_configuration_fingerprint(
+                AITask.NOTES_GENERATION
+            )
         )
     )
-
     # -----------------------------------
     # Stage 9: PowerPoint generation
     # -----------------------------------

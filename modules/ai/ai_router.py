@@ -413,9 +413,7 @@ class AIRouter:
 
                 continue
 
-            attempted_providers.append(
-                provider_name
-            )
+
 
             logger.info(
 
@@ -433,6 +431,9 @@ class AIRouter:
                     self.rate_limiter.reserve(
                         provider_name
                     )
+                attempted_providers.append(
+                    provider_name
+                )
 
                 response = provider.generate(
                     request
