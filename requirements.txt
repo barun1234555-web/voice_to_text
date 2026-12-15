@@ -20,3 +20,7 @@ python-pptx
 
 # PDF generation
 reportlab
+
+Pillow
+ImageHash
+numpy
