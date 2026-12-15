@@ -36,7 +36,10 @@ from modules.knowledge_consolidator import (
     consolidate_knowledge
 )
 
-from modules.notes_generator import generate_notes
+from modules.notes_generator import (
+    generate_notes,
+    get_notes_configuration_fingerprint
+)
 from modules.ppt_generator import generate_ppt
 from modules.pdf_generator import generate_pdf
 
@@ -450,6 +453,7 @@ def run_pipeline(
     # -----------------------------------
 
     structured_notes = run_stage(
+
         job,
 
         "notes_generation",
@@ -457,13 +461,16 @@ def run_pipeline(
         "structured_notes.json",
 
         lambda: generate_notes(
-            consolidated
+
+            consolidated,
+
+            cache_directory=job.get_output_path(
+                "notes_cache"
+            )
         ),
 
         configuration_fingerprint=(
-            get_ai_configuration_fingerprint(
-                AITask.NOTES_GENERATION
-            )
+            get_notes_configuration_fingerprint()
         )
     )
     # -----------------------------------

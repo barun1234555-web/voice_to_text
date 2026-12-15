@@ -1,21 +1,26 @@
-
-import os
 import json
 import time
 
+from pathlib import Path
 from collections import Counter
 
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 from pydantic import BaseModel, Field
-from modules.api_utils import (
-    get_gemini_client,
-    get_model_name,
-    generate_content_with_retry
+
+from modules.ai.base_provider import AITask
+
+from modules.ai.ai_service import (
+    generate_structured_response,
+    get_ai_configuration_fingerprint
 )
 
-load_dotenv()
+from modules.cache_utils import (
+    calculate_json_hash,
+    load_cached_result,
+    save_cached_result
+)
+
+
+NOTES_CACHE_VERSION = 1
 
 
 # -----------------------------------
@@ -260,11 +265,7 @@ def validate_subtopics(
 # Generate notes for one topic
 # -----------------------------------
 
-def generate_topic_notes(
-    client,
-    model_name,
-    topic
-):
+def generate_topic_notes(topic):
 
     original_subtopics = []
 
@@ -312,40 +313,19 @@ def generate_topic_notes(
         ]
     }
 
-    response = generate_content_with_retry(
+    generated_notes = generate_structured_response(
+        task=AITask.NOTES_GENERATION,
 
-        client=client,
+        prompt=NOTES_PROMPT,
 
-        operation_name=(
-            f"Notes generation - {topic['topic']}"
+        text=json.dumps(
+            input_data,
+            ensure_ascii=False
         ),
 
-        model=model_name,
+        response_schema=TopicNotes,
 
-        contents=[
-
-            NOTES_PROMPT,
-
-            json.dumps(
-                input_data,
-                ensure_ascii=False
-            )
-        ],
-
-        config=types.GenerateContentConfig(
-
-            response_mime_type="application/json",
-
-            response_schema=TopicNotes,
-
-            temperature=0
-        )
-    )
-
-    generated_notes = (
-        TopicNotes.model_validate_json(
-            response.text
-        )
+        temperature=0.0
     )
 
     validate_subtopics(
@@ -407,15 +387,149 @@ def generate_topic_notes(
         )
     }
 
+# new
+
+def get_notes_configuration_fingerprint():
+
+    return calculate_json_hash({
+
+        "cache_version": NOTES_CACHE_VERSION,
+
+        "ai_configuration": (
+            get_ai_configuration_fingerprint(
+                AITask.NOTES_GENERATION
+            )
+        ),
+
+        "prompt": NOTES_PROMPT,
+
+        "response_schema": (
+            TopicNotes.model_json_schema()
+        ),
+
+        "temperature": 0.0
+    })
+
+def validate_topic_notes(notes, topic):
+
+    if notes["topic"] != topic["topic"]:
+
+        raise ValueError("Topic name mismatch")
+
+    parsed = TopicNotes.model_validate(notes)
+
+    original_subtopics = [
+
+        {
+            **subtopic,
+            "subtopic_id": index + 1
+        }
+
+        for index, subtopic in enumerate(
+            topic["subtopics"]
+        )
+    ]
+
+    validate_subtopics(
+        parsed.subtopics,
+        original_subtopics
+    )
+
+    source_fields = (
+        "source_concept_ids",
+        "source_segment_ids",
+        "start_seconds",
+        "end_seconds"
+    )
+
+    for generated, original in zip(
+        notes["subtopics"],
+        original_subtopics
+    ):
+
+        for field in source_fields:
+
+            if generated[field] != original[field]:
+
+                raise ValueError(
+                    f"Source information mismatch: {field}"
+                )
+
+
+
+def generate_or_reuse_topic(
+    topic,
+    topic_index,
+    cache_directory,
+    configuration_fingerprint
+):
+
+    cache_path = cache_directory / (
+        f"topic_{topic_index:04d}.json"
+    )
+
+    fingerprint = calculate_json_hash({
+
+        "configuration": configuration_fingerprint,
+
+        "topic": topic
+    })
+
+    cached = load_cached_result(
+
+        cache_path,
+
+        fingerprint,
+
+        validator=lambda result: (
+            validate_topic_notes(result, topic)
+        )
+    )
+
+    if cached is not None:
+
+        print(
+            f"[REUSED] Notes topic {topic_index}"
+        )
+
+        return cached, True
+
+    notes = generate_topic_notes(topic)
+
+    validate_topic_notes(notes, topic)
+
+    save_cached_result(
+
+        cache_path,
+
+        fingerprint,
+
+        notes
+    )
+
+    print(
+        f"[SAVED] {cache_path.name}"
+    )
+
+    return notes, False
+
 
 # -----------------------------------
 # Generate complete lecture notes
 # -----------------------------------
 
+
 def generate_notes(
     consolidated_knowledge,
-    delay_seconds=2
+    delay_seconds=2,
+    cache_directory=None
 ):
+
+    if delay_seconds < 0:
+
+        raise ValueError(
+            "Delay cannot be negative"
+        )
 
     topics = consolidated_knowledge["topics"]
 
@@ -425,41 +539,70 @@ def generate_notes(
             "No topics available for notes generation"
         )
 
-    client = get_gemini_client()
+    if cache_directory is not None:
 
-    model_name = get_model_name()
+        cache_directory = Path(cache_directory)
+
+        cache_directory.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+    configuration_fingerprint = (
+        get_notes_configuration_fingerprint()
+    )
 
     generated_topics = []
+
+    reused_topics = 0
+
+    new_topics = 0
 
     for index, topic in enumerate(topics):
 
         print(
-            f"\nGenerating notes for topic "
-            f"{index + 1}/{len(topics)}"
+            f"\n--- NOTES TOPIC "
+            f"{index + 1}/{len(topics)} ---"
         )
 
-        print(
-            f"Topic: {topic['topic']}"
-        )
+        print(f"Topic: {topic['topic']}")
 
-        notes = generate_topic_notes(
+        if cache_directory is not None:
 
-            client,
+            notes, reused = generate_or_reuse_topic(
 
-            model_name,
+                topic=topic,
 
-            topic
-        )
+                topic_index=index + 1,
+
+                cache_directory=cache_directory,
+
+                configuration_fingerprint=(
+                    configuration_fingerprint
+                )
+            )
+
+        else:
+
+            notes = generate_topic_notes(topic)
+
+            validate_topic_notes(notes, topic)
+
+            reused = False
 
         generated_topics.append(notes)
 
-        print("Topic notes generated successfully.")
+        if reused:
 
-        if index < len(topics) - 1:
+            reused_topics += 1
 
-            time.sleep(delay_seconds)
+        else:
 
-    # Calculate final statistics
+            new_topics += 1
+
+            if index < len(topics) - 1:
+
+                time.sleep(delay_seconds)
 
     total_subtopics = sum(
 
@@ -476,6 +619,18 @@ def generate_notes(
 
         for subtopic in topic["subtopics"]
     )
+
+    print("\n--- NOTES GENERATION COMPLETED ---")
+
+    print(f"Total topics: {len(topics)}")
+
+    print(f"New topics: {new_topics}")
+
+    print(f"Reused topics: {reused_topics}")
+
+    print(f"Total subtopics: {total_subtopics}")
+
+    print(f"Total slides: {total_slides}")
 
     return {
 
