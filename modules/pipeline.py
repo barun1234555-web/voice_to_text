@@ -1,5 +1,9 @@
 import shutil
 
+from modules.youtube_downloader import (
+    validate_video_streams
+)
+
 from modules.video_frame_extractor import (
     extract_video_frames
 )
@@ -613,6 +617,10 @@ def run_pipeline(
         )
 
     input_file = job.validate_input()
+
+    if job.mode == "multimodal":
+
+        validate_video_streams(input_file)
 
     # Stage 1: Audio extraction
 

@@ -9,8 +9,7 @@ from modules.job_manager import (
     JobManager,
     PROCESSING_MODES
 )
-from modules.youtube_downloader import download_youtube_audio
-
+from modules.youtube_downloader import download_youtube
 import logging
 
 logging.basicConfig(
@@ -114,21 +113,16 @@ def main():
 
     # Process a YouTube lecture
 
+
     elif args.youtube:
-        if args.mode == "multimodal":
-
-            parser.error(
-
-                "Multimodal YouTube processing "
-                "is not supported yet. "
-                "Use a local video file."
-            )
 
         print("\n--- YOUTUBE LECTURE ---")
 
         permission = input(
+
             "Do you have permission to download "
             "and process this lecture? (y/n): "
+
         ).strip().lower()
 
         if permission not in ("y", "yes"):
@@ -137,39 +131,46 @@ def main():
 
             return
 
+        mode = args.mode or "audio"
+
         download_id = uuid.uuid4().hex
 
         download_directory = (
 
             Path("input")
+
             / "youtube"
+
             / download_id
         )
 
         try:
 
-            audio_path = download_youtube_audio(
+            media_path = download_youtube(
 
-                args.youtube,
+                url=args.youtube,
 
-                download_directory
+                output_directory=download_directory,
+
+                mode=mode
             )
 
         except Exception as error:
 
-            print(f"\nYouTube download failed: {error}")
+            print(
+
+                f"\nYouTube download failed: {error}"
+            )
 
             raise SystemExit(1) from error
 
         result = run_pipeline(
 
-            input_file=(
+            input_file=str(media_path),
 
-                args.input or "input/lecture.mp4"
-            ),
-
-            mode=args.mode
+            mode=mode
         )
+
 
     # Process a local lecture file
 
