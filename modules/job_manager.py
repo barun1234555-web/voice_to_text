@@ -35,6 +35,44 @@ STAGES = [
     "pdf_generation"
 ]
 
+VISUAL_STAGES = [
+
+    "video_frame_extraction",
+
+    "frame_filtering",
+
+    "visual_knowledge_extraction",
+
+    "timestamp_synchronization",
+
+    "multimodal_ppt_generation",
+
+    "multimodal_pdf_generation"
+]
+
+
+PROCESSING_MODES = (
+
+    "audio",
+
+    "multimodal"
+)
+
+
+def get_stages_for_mode(mode):
+
+    if mode == "audio":
+
+        return list(STAGES)
+
+    if mode == "multimodal":
+
+        return STAGES + VISUAL_STAGES
+
+    raise ValueError(
+        f"Invalid processing mode: {mode}"
+    )
+
 
 def current_time():
 
@@ -126,9 +164,26 @@ class JobManager:
             self.checkpoint_path
         )
 
+        self.mode = self.checkpoint.get(
+            "mode",
+            "audio"
+        )
+
+        self.stages = get_stages_for_mode(
+            self.mode
+        )
+
 
     @classmethod
-    def create_job(cls, input_file):
+    def create_job(
+        cls,
+        input_file,
+        mode="audio"
+    ):
+
+        active_stages = get_stages_for_mode(
+            mode
+        )
 
         input_file = Path(input_file).resolve()
 
@@ -156,6 +211,8 @@ class JobManager:
             "job_id": job_id,
 
             "pipeline_version": PIPELINE_VERSION,
+
+            "mode": mode,
 
             "input_file": str(input_file),
 
@@ -192,7 +249,7 @@ class JobManager:
 
                 }
 
-                for stage in STAGES
+                for stage in active_stages
             }
         }
 
@@ -311,9 +368,11 @@ class JobManager:
 
     def invalidate_from(self, stage):
 
-        start_index = STAGES.index(stage)
+        start_index = self.stages.index(
+            stage
+        )
 
-        for stage_name in STAGES[start_index:]:
+        for stage_name in self.stages[start_index:]:
 
             self.checkpoint["stages"][stage_name] = {
 
@@ -327,6 +386,12 @@ class JobManager:
 
                 "completed_at": None
             }
+
+        self.checkpoint["status"] = "pending"
+
+        self.checkpoint["current_stage"] = None
+
+        self.checkpoint["error"] = None
 
         self.save_checkpoint()
 
@@ -415,6 +480,25 @@ class JobManager:
 
     def mark_job_completed(self):
 
+        incomplete_stages = [
+
+            stage
+
+            for stage in self.stages
+
+            if self.checkpoint["stages"][stage][
+                "status"
+            ] != "completed"
+        ]
+
+        if incomplete_stages:
+
+            raise RuntimeError(
+
+                "Cannot complete job. "
+                f"Incomplete stages: {incomplete_stages}"
+            )
+
         self.checkpoint["status"] = "completed"
 
         self.checkpoint["current_stage"] = None
@@ -430,25 +514,29 @@ class JobManager:
 
             1
 
-            for stage in STAGES
+            for stage in self.stages
 
-            if self.checkpoint["stages"][
-                stage
-            ]["status"] == "completed"
+            if self.checkpoint["stages"][stage][
+                "status"
+            ] == "completed"
         )
+
+        total = len(self.stages)
 
         return {
 
             "job_id": self.job_id,
 
+            "mode": self.mode,
+
             "status": self.checkpoint["status"],
 
             "completed_stages": completed,
 
-            "total_stages": len(STAGES),
+            "total_stages": total,
 
             "progress_percentage": round(
-                completed / len(STAGES) * 100,
+                completed / total * 100,
                 2
             ),
 

@@ -5,7 +5,10 @@ import uuid
 from pathlib import Path
 
 from modules.pipeline import run_pipeline
-from modules.job_manager import JobManager
+from modules.job_manager import (
+    JobManager,
+    PROCESSING_MODES
+)
 from modules.youtube_downloader import download_youtube_audio
 
 import logging
@@ -64,6 +67,21 @@ def main():
         help="Check an existing job's progress"
     )
 
+    parser.add_argument(
+
+        "--mode",
+
+        choices=PROCESSING_MODES,
+
+        default=None,
+
+        help=(
+
+            "Processing mode: audio or multimodal. "
+            "New jobs default to audio."
+        )
+    )
+
     args = parser.parse_args()
 
     # Check existing job status
@@ -89,12 +107,22 @@ def main():
     if args.resume:
 
         result = run_pipeline(
-            job_id=args.resume
+            job_id=args.resume,
+            mode=args.mode
+
         )
 
     # Process a YouTube lecture
 
     elif args.youtube:
+        if args.mode == "multimodal":
+
+            parser.error(
+
+                "Multimodal YouTube processing "
+                "is not supported yet. "
+                "Use a local video file."
+            )
 
         print("\n--- YOUTUBE LECTURE ---")
 
@@ -135,7 +163,12 @@ def main():
 
         result = run_pipeline(
 
-            input_file=str(audio_path)
+            input_file=(
+
+                args.input or "input/lecture.mp4"
+            ),
+
+            mode=args.mode
         )
 
     # Process a local lecture file
