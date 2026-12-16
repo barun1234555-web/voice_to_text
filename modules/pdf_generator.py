@@ -29,6 +29,16 @@ from reportlab.platypus.tableofcontents import (
     TableOfContents
 )
 
+from reportlab.platypus import Image as PDFImage
+from reportlab.platypus import KeepTogether
+
+from modules.visual_output_utils import (
+    format_visual_timestamp,
+    get_visual_image,
+    fit_image,
+    get_visual_text_items
+)
+
 
 # -----------------------------------
 # PDF configuration
@@ -822,12 +832,133 @@ def add_bookmarked_heading(
 # Add detailed subtopic notes
 # -----------------------------------
 
+
+def add_visual_references(
+    story,
+    visuals,
+    styles,
+    heading="Visual References"
+):
+
+    if not visuals:
+        return
+
+    add_paragraph(
+
+        story,
+
+        heading,
+
+        styles["LectureSection"]
+    )
+
+    visuals = sorted(
+
+        visuals,
+
+        key=lambda visual: visual["timestamp_seconds"]
+    )
+
+    for visual in visuals:
+
+        timestamp = format_visual_timestamp(
+            visual["timestamp_seconds"]
+        )
+
+        image = get_visual_image(visual)
+
+        caption = Paragraph(
+
+            safe_text(
+                f"Lecture screenshot at {timestamp}"
+            ),
+
+            styles["LectureReference"]
+        )
+
+        if image is not None:
+
+            width, height = fit_image(
+
+                image["width"],
+
+                image["height"],
+
+                PAGE_WIDTH - 2 * MARGIN - 12,
+
+                100 * mm
+            )
+
+            picture = PDFImage(
+
+                image["path"],
+
+                width=width,
+
+                height=height
+            )
+
+            picture.hAlign = "CENTER"
+
+            story.append(
+
+                KeepTogether([
+
+                    picture,
+
+                    caption
+                ])
+            )
+
+        else:
+
+            story.append(caption)
+
+            add_paragraph(
+
+                story,
+
+                "Original screenshot unavailable.",
+
+                styles["LectureBody"]
+            )
+
+        topic = visual.get("topic", "")
+
+        if topic:
+
+            add_paragraph(
+
+                story,
+
+                topic,
+
+                styles["LectureSection"]
+            )
+
+        for item in get_visual_text_items(visual):
+
+            add_paragraph(
+
+                story,
+
+                item,
+
+                styles["LectureBody"]
+            )
+
+        story.append(
+            Spacer(1, 5 * mm)
+        )
+
+
 def add_subtopic(
     story,
     subtopic,
     topic_number,
     subtopic_number,
-    styles
+    styles,
+    include_visuals=False
 ):
 
     heading = (
@@ -930,6 +1061,19 @@ def add_subtopic(
         styles
     )
 
+    # Visual educational content
+
+    if include_visuals:
+
+        add_visual_references(
+
+            story,
+
+            subtopic.get("visual_references", []),
+
+            styles
+        )
+
     # Lecture timestamps
 
     start = format_timestamp(
@@ -962,7 +1106,8 @@ def add_topic(
     story,
     topic,
     topic_number,
-    styles
+    styles,
+    include_visuals=False
 ):
 
     add_bookmarked_heading(
@@ -1004,7 +1149,9 @@ def add_topic(
 
             subtopic_number,
 
-            styles
+            styles,
+
+            include_visuals=include_visuals
         )
 
     add_list_section(
@@ -1025,7 +1172,8 @@ def add_topic(
 
 def generate_pdf(
     structured_notes,
-    output_path="output/lecture_notes.pdf"
+    output_path="output/lecture_notes.pdf",
+    include_visuals=False
 ):
 
     topics = structured_notes["topics"]
@@ -1107,8 +1255,43 @@ def generate_pdf(
 
             topic_number,
 
-            styles
+            styles,
+            include_visuals=include_visuals
+
         )
+
+    if include_visuals:
+
+        unmatched_visuals = structured_notes.get(
+            "unmatched_visuals",
+            []
+        )
+
+        if unmatched_visuals:
+
+            story.append(PageBreak())
+
+            add_bookmarked_heading(
+
+                story,
+
+                "Additional Visual Content",
+
+                styles["LectureTopic"],
+
+                "additional_visual_content"
+            )
+
+            add_visual_references(
+
+                story,
+
+                unmatched_visuals,
+
+                styles,
+
+                heading="Additional Lecture Screenshots"
+            )
 
     # Multi-pass build for automatic TOC
 

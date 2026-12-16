@@ -8,6 +8,13 @@ from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 
+from modules.visual_output_utils import (
+    format_visual_timestamp,
+    get_visual_image,
+    fit_image,
+    get_visual_text_items
+)
+
 
 # -----------------------------------
 # Presentation configuration
@@ -648,6 +655,166 @@ def create_content_slides(
             notes_text
         )
 
+#new
+
+
+def create_visual_slides(
+    prs,
+    topic_name,
+    visual
+):
+
+    timestamp = format_visual_timestamp(
+        visual["timestamp_seconds"]
+    )
+
+    reference = f"Visual reference: {timestamp}"
+
+    title = visual.get("topic") or "Lecture Screenshot"
+
+    short_title = textwrap.shorten(
+
+        title,
+
+        width=85,
+
+        placeholder="..."
+    )
+
+    image = get_visual_image(visual)
+
+    items = get_visual_text_items(visual)
+
+    # Create screenshot slide
+
+    slide = prs.slides.add_slide(
+        prs.slide_layouts[6]
+    )
+
+    set_background(slide, WHITE)
+
+    add_header(
+
+        slide,
+
+        "Visual Reference",
+
+        short_title
+    )
+
+    if image is not None:
+
+        width, height = fit_image(
+
+            image["width"],
+
+            image["height"],
+
+            11.9,
+
+            4.45
+        )
+
+        x = (SLIDE_WIDTH - width) / 2
+
+        y = 2.2 + (4.45 - height) / 2
+
+        slide.shapes.add_picture(
+
+            image["path"],
+
+            Inches(x),
+
+            Inches(y),
+
+            width=Inches(width),
+
+            height=Inches(height)
+        )
+
+    else:
+
+        add_text(
+
+            slide,
+
+            "Original screenshot unavailable.",
+
+            0.9,
+
+            3.0,
+
+            11.5,
+
+            1.0,
+
+            font_size=22,
+
+            color=GRAY,
+
+            alignment=PP_ALIGN.CENTER
+        )
+
+    add_footer(
+
+        slide,
+
+        len(prs.slides),
+
+        reference
+    )
+
+    notes_text = "\n".join([
+
+        title,
+
+        reference,
+
+        *items
+    ])
+
+    add_speaker_notes(
+
+        slide,
+
+        notes_text
+    )
+
+    # Generate additional explanation slides
+
+    if items:
+
+        reference_data = {
+
+            "start_seconds": visual["timestamp_seconds"],
+
+            "end_seconds": visual["timestamp_seconds"],
+
+            "source_segment_ids": []
+        }
+
+        slide_data = {
+
+            "title": "Visual Explanation",
+
+            "bullet_points": items,
+
+            "formulas": [],
+
+            "speaker_notes": notes_text
+        }
+
+        create_content_slides(
+
+            prs,
+
+            topic_name,
+
+            reference_data,
+
+            slide_data
+        )
+
 
 # -----------------------------------
 # Slide type 5: Topic summary
@@ -774,7 +941,9 @@ def create_final_slide(prs, notes):
 
 def generate_ppt(
     structured_notes,
-    output_path="output/lecture_slides.pptx"
+    output_path="output/lecture_slides.pptx",
+    include_visuals=False
+
 ):
 
     topics = structured_notes["topics"]
@@ -843,11 +1012,58 @@ def generate_ppt(
                     slide_data
                 )
 
+            if include_visuals:
+
+                visuals = sorted(
+
+                    subtopic.get("visual_references", []),
+
+                    key=lambda visual: visual[
+                        "timestamp_seconds"
+                    ]
+                )
+
+                for visual in visuals:
+
+                    create_visual_slides(
+
+                        prs,
+
+                        topic["topic"],
+
+                        visual
+                    )
+
         create_summary_slides(
+
             prs,
+
             topic
         )
+    if include_visuals:
 
+        unmatched_visuals = sorted(
+
+            structured_notes.get(
+                "unmatched_visuals",
+                []
+            ),
+
+            key=lambda visual: visual[
+                "timestamp_seconds"
+            ]
+        )
+
+        for visual in unmatched_visuals:
+
+            create_visual_slides(
+
+                prs,
+
+                "Additional Visual Content",
+
+                visual
+            )
     # Closing slide
 
     create_final_slide(
