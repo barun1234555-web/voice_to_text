@@ -102,3 +102,11 @@ translation_integration.txt
 
 knowledge_debug.txt
 translation_debug.txt
+
+# Temporary debugging exports
+generators.txt
+notes_debug.txt
+pipeline_integration.txt
+timestamp_debug.txt
+youtube_downloader.txt
+retry_debug.txt
